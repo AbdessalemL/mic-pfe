@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+  namespace: kafka
+spec:
+  serviceName: kafka-svc
+  replicas: 3
+  selector:
+    matchLabels:
+      app: kafka-app
+  template:
+    metadata:
+    
+      labels:
+        app: kafka-app
+    spec:
+      containers:
+      - name: kafka-container
+        image: doughgle/kafka-kraft
+        env:
+        - name: KAFKA_SSL_ENABLED
+          value: "true"
+        - name: KAFKA_SSL_KEYSTORE_LOCATION
+          value: /etc/kafka/secrets/tls.jks
+        - name: KAFKA_SSL_KEYSTORE_PASSWORD
+          value: "abdo1234"
+        - name: KAFKA_SSL_KEY_PASSWORD
+          value: "abdo1234"
+        - name: KAFKA_SSL_TRUSTSTORE_LOCATION
+          value: /etc/kafka/secrets/tls.jks
+        - name: KAFKA_SSL_TRUSTSTORE_PASSWORD
+          value: "abdo1234"
+        - name: KAFKA_SSL_CLIENT_AUTH
+          value: "required"
+        - name: KAFKA_SECURITY_INTER_BROKER_PROTOCOL
+          value: "SSL"
+        - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+          value: "INTERNAL:SSL,EXTERNAL:SSL"
+        - name: KAFKA_LISTENERS
+          value: "INTERNAL://:9093,EXTERNAL://:9092"
+        - name: KAFKA_ADVERTISED_LISTENERS
+          value: "INTERNAL://$(MY_POD_NAME).kafka-svc.kafka.svc.cluster.local:9093,EXTERNAL://kafka-${HOSTNAME##*-}.kafka-mic.cloud:9092"
+        volumeMounts:
+        - name: data
+          mountPath: /mnt/kafka
+        - name: tls-secret
+          mountPath: /etc/kafka/secrets
+          readOnly: true
+      initContainers:
+      - name: cert-converter
+        image: alpine/openssl
+        command: ["/bin/sh", "-c"]
+        args:
+        - |
+          apk add --no-cache openssl;
+          openssl pkcs12 -export \
+            -in /etc/kafka/secrets/tls.crt \
+            -inkey /etc/kafka/secrets/tls.key \
+            -out /etc/kafka/secrets/tls.p12 \
+            -name kafka \
+            -CAfile /etc/kafka/secrets/ca.crt \
+            -caname root \
+            -password pass:abdo1234;
+          keytool -importkeystore \
+            -deststorepass "abdo1234" \
+            -destkeypass "abdo1234" \
+            -destkeystore /etc/kafka/secrets/tls.jks \
+            -srckeystore /etc/kafka/secrets/tls.p12 \
+            -srcstoretype PKCS12 \
+            -srcstorepass "abdo1234" \
+            -alias kafka;
+          keytool -import -trustcacerts -alias root \
+            -file /etc/kafka/secrets/ca.crt \
+            -keystore /etc/kafka/secrets/tls.jks \
+            -storepass "abdo1234" -noprompt;
+        volumeMounts:
+        - name: tls-secret
+          mountPath: /etc/kafka/secrets
+      volumes:
+      - name: tls-secret
+        secret:
+          secretName: kafka-tls-secret
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 1Gi
+          

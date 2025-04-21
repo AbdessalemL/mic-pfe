@@ -1,0 +1,27 @@
+# cert-watchdog.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cert-watchdog
+  namespace: kafka
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cert-watchdog
+  template:
+    metadata:
+      labels:
+        app: cert-watchdog
+    spec:
+      containers:
+      - name: checker
+        image: alpine/curl
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            while true; do
+              echo "Checking cert expiry:"
+              kubectl get secret kafka-broker-tls -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -dates
+              sleep 86400
+            done

@@ -1,0 +1,13 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: kafka-broker-tls
+  namespace: default  # Replace with your Kafka namespace
+spec:
+  secretName: ca
+  issuerRef:
+    name: letsencrypt-staging  # Switch to letsencrypt-prod after testing
+    kind: ClusterIssuer
+  dnsNames:
+    - "*.kafka-mic.cloud"      # Wildcard for all brokers
+    - "*.kafka-headless.default.svc.cluster.local"  # Internal DNS

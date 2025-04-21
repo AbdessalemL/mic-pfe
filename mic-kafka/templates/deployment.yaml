@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-broker
+  namespace: kafka
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: kafka
+  template:
+    metadata:
+      labels:
+        app: kafka
+    spec:
+      # Init container to convert PEM to JKS format (if required)
+      initContainers:
+      - name: cert-converter
+        image: bitnami/kafka:latest
+        command: ['/bin/sh', '-c']
+        args:
+          - |
+            mkdir -p /etc/kafka/certs &&
+            openssl pkcs12 -export \
+              -in /tls-secrets/tls.crt \
+              -inkey /tls-secrets/tls.key \
+              -out /etc/kafka/certs/keystore.p12 \
+              -password pass:abdo1234 &&
+            keytool -importcert -trustcacerts \
+              -file /tls-secrets/ca.crt \
+              -keystore /etc/kafka/certs/truststore.jks \
+              -storepass abdo1234 -noprompt
+        volumeMounts:
+          - name: broker-certs
+            mountPath: /tls-secrets
+          - name: kafka-certs
+            mountPath: /etc/kafka/certs
+
+      containers:
+      - name: kafka
+        image: bitnami/kafka:latest
+        env:
+        - name: KAFKA_CFG_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM
+          value: "HTTPS"
+        - name: KAFKA_CFG_LISTENERS
+          value: "SSL://:9093"
+        - name: KAFKA_CFG_ADVERTISED_LISTENERS
+          value: "SSL://kafka.broker.kafka-mic.cloud:9093"
+        - name: KAFKA_SSL_KEYSTORE_LOCATION
+          value: "/etc/kafka/certs/keystore.p12"
+        - name: KAFKA_SSL_KEYSTORE_PASSWORD
+          value: "abdo1234"
+        - name: KAFKA_SSL_KEYSTORE_TYPE
+          value: "PKCS12"
+        - name: KAFKA_SSL_TRUSTSTORE_LOCATION
+          value: "/etc/kafka/certs/truststore.jks"
+        - name: KAFKA_SSL_TRUSTSTORE_PASSWORD
+          value: "abdo1234"
+        ports:
+        - containerPort: 9093
+          name: ssl
+        volumeMounts:
+        - name: kafka-certs
+          mountPath: /etc/kafka/certs
+        - name: broker-certs
+          mountPath: /etc/kafka/secrets
+
+      volumes:
+      - name: broker-certs
+        secret:
+          secretName: kafka-broker-tls
+      - name: kafka-certs
+        emptyDir: {}

@@ -1,0 +1,17 @@
+# kafka-certificate.yaml
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: kafka-mtls-cert
+  namespace: kafka-prod
+spec:
+  secretName: kafka-letsencrypt-tls
+  duration: 2160h # 90 days
+  renewBefore: 360h # 15 days
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+  - kafka-mic.cloud
+  - "*.kafka-mic.cloud"
+  

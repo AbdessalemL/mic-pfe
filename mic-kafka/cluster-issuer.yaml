@@ -1,0 +1,17 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: abdessalemlasswed58@gmail.com  # 🔴 Replace with your email
+    privateKeySecretRef:
+      name: letsencrypt-prod
+  solvers:
+-dns01:
+    cloudflare:
+      email: abdessalemlasswed58@gmail.com
+      apiKeySecretRef:
+        name: cloudflare-api-key
+        key: api-3V-0Ok568TM4gASYNk2OAXvbfHVqIns_rk8u5bQZ

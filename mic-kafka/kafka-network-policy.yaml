@@ -1,0 +1,18 @@
+# kafka-network-policy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-allow-tls
+  namespace: kafka
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kafka
+  policyTypes:
+  - Ingress
+  ingress:
+  - ports:
+    - port: 9093
+      protocol: TCP
+    from:
+    - namespaceSelector: {}
