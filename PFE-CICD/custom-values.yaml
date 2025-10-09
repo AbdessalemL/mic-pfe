@@ -1,0 +1,41 @@
+auth:
+  enabled: true
+  sasl:
+    enabled: true
+    enabledMechanisms:
+      - scram-sha-256
+    interBrokerMechanism: scram-sha-256
+    controllerMechanism: scram-sha-256
+    scram:
+      users:
+        user1: "7zT40QJGHg"
+
+extraEnvVars:
+  - name: KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL
+    value: scram-sha-256
+  - name: KAFKA_CFG_SASL_MECHANISM_CONTROLLER_PROTOCOL
+    value: scram-sha-256
+
+listeners:
+  external:
+    enabled: false
+  internal:
+    enabled: true
+    sasl:
+      enabled: true
+      mechanism: SCRAM-SHA-256
+
+metrics:
+  enabled: true
+  jmx:
+    enabled: true
+
+persistence:
+  enabled: true
+  storageClass: "default"
+
+tls:
+  enabled: false
+
+zookeeper:
+  enabled: false
