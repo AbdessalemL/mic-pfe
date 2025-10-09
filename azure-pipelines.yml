@@ -1,0 +1,188 @@
+# Starter pipeline
+# Start with a minimal pipeline that you can customize to build and deploy your code.
+# Add steps that build, run tests, deploy, and more:
+# https://aka.ms/yaml
+ 
+trigger:
+- master
+ 
+pool:
+  vmImage: 'ubuntu-latest'
+ 
+steps:
+- script: |
+    curl -LO https://releases.hashicorp.com/terraform/1.5.0/terraform_1.5.0_linux_amd64.zip
+    unzip terraform_1.5.0_linux_amd64.zip
+    sudo mv terraform /usr/local/bin/
+    terraform --version
+  displayName: 'Install Terraform'
+ 
+- script: |
+    # Clear Terraform and pipeline caches
+    rm -rf .terraform
+    rm -f terraform.tfstate
+    rm -f terraform.tfstate.backup
+    rm -rf ~/.cache
+    rm -rf ~/.npm
+  displayName: 'Clear Caches'
+- script: |
+    echo "## Initializing Terraform"
+    terraform init
+  displayName: 'Terraform Init'
+ 
+- script: |
+    echo "## Planning Terraform Deployment"
+    terraform plan -out=tfplan
+  displayName: 'Terraform Plan'
+ 
+- script: |
+    echo "## Applying Terraform Deployment"
+    terraform apply -auto-approve tfplan
+  displayName: 'Terraform Apply'
+ 
+# Install Helm + Deploy Monitoring Stack
+- task: AzureCLI@2
+  displayName: 'Install Prometheus, Grafana, and AlertManager'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      echo "## Step 1: Get AKS credentials"
+      
+- task: AzureCLI@2
+  displayName: 'Get AKS Credentials'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      az aks get-credentials --resource-group aks-public-rg --name aks-public-cluster --overwrite-existing
+
+- task: AzureCLI@2
+  displayName: 'Install Helm'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+- task: AzureCLI@2
+  displayName: 'Add Helm Repositories'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+      helm repo add bitnami https://charts.bitnami.com/bitnami
+      helm repo update
+
+- task: AzureCLI@2
+  displayName: 'Create Kafka Namespace'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl create namespace kafka --dry-run=client -o yaml | kubectl apply -f -
+
+- task: AzureCLI@2
+  displayName: 'Install Prometheus'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      helm install prometheus prometheus-community/prometheus -n kafka
+      kubectl apply -f prometheus-LoadBalancer-service.yaml
+
+- task: AzureCLI@2
+  displayName: 'Install Grafana'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      helm install grafana bitnami/grafana -n kafka
+      kubectl apply -f grafana-server-ext-service.yaml
+
+- task: AzureCLI@2
+  displayName: 'Install AlertManager'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      helm upgrade prometheus prometheus-community/prometheus -f prometheus.yaml -n kafka
+      kubectl apply -f alertmanager-lb-service.yaml -n kafka
+
+- task: AzureCLI@2
+  displayName: 'Replace AlertManager ConfigMap'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl get cm prometheus-alertmanager -n kafka -o yaml > current-prometheus-alertmanager.yaml
+      kubectl delete configmap prometheus-alertmanager -n kafka
+
+- task: AzureCLI@2
+  displayName: 'Apply AlertManager Mail Config'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl apply -f mail-prometheus-alertmanager.yaml -n kafka
+
+- task: AzureCLI@2
+  displayName: 'Restart Prometheus-AlertManager StatefulSet'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl rollout restart statefulset prometheus-alertmanager -n kafka
+
+- task: AzureCLI@2
+  displayName: 'Install Kafka with Helm'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      echo "## Install Kafka Helm chart"
+      helm install my-release oci://registry-1.docker.io/bitnamicharts/kafka --namespace kafka -f custom-values.yaml
+
+- task: AzureCLI@2
+  displayName: 'Upgrade Kafka with Helm'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      echo "## Upgrade Kafka Helm chart"
+      helm upgrade my-release oci://registry-1.docker.io/bitnamicharts/kafka --namespace kafka -f custom-values.yaml
+- task: AzureCLI@2
+  displayName: 'Apply Kafka Client Config'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl apply -f kafka-client.yaml -n kafka
+
+- task: AzureCLI@2
+  displayName: 'Wait for Kafka Client Pod and Copy client.properties'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      echo "Waiting for Kafka Client pod 'my-release-kafka-client' to be ready..."
+      kubectl wait --for=condition=ready pod/my-release-kafka-client -n kafka --timeout=120s
+
+      echo "Copying client.properties into the Kafka Client pod"
+      kubectl cp ./client.properties my-release-kafka-client:/tmp/client.properties -n kafka
