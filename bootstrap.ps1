@@ -78,7 +78,7 @@ Write-Host "`nBootstrapping Flux CD..." -ForegroundColor Green
 flux bootstrap github `
     --owner=$env:GITHUB_OWNER `
     --repository=$env:REPOSITORY_NAME `
-    --branch=abdo2 `
+    --branch=master `
     --path=./clusters/production `
     --personal `
     --private=false `
