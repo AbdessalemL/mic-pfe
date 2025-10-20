@@ -1,0 +1,110 @@
+# ==============================
+# Global settings
+# ==============================
+global:
+  imageRegistry: docker.io
+  imagePullSecrets: []
+  imagePullPolicy: IfNotPresent
+
+# ==============================
+# Kafka Broker Settings
+# ==============================
+image:
+  repository: bitnamilegacy/kafka
+  tag: 4.0.0-debian-12-r10
+  pullPolicy: IfNotPresent
+
+# ==============================
+# Authentication (SASL)
+# ==============================
+auth:
+  enabled: true
+  sasl:
+    enabled: true
+    enabledMechanisms:
+      - scram-sha-256
+    interBrokerMechanism: scram-sha-256
+    controllerMechanism: scram-sha-256
+    scram:
+      users:
+        user1: "jOFwaFo42r"
+
+extraEnvVars:
+  - name: KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL
+    value: scram-sha-256
+  - name: KAFKA_CFG_SASL_MECHANISM_CONTROLLER_PROTOCOL
+    value: scram-sha-256
+
+# ==============================
+# Listeners
+# ==============================
+listeners:
+  internal:
+    enabled: true
+    sasl:
+      enabled: true
+      mechanism: SCRAM-SHA-256
+  external:
+    enabled: false
+
+# ==============================
+# Metrics / JMX Exporter
+# ==============================
+metrics:
+  enabled: true
+  jmx:
+    enabled: true
+    image:
+      repository: bitnamilegacy/jmx-exporter
+      tag: 1.4.0-debian-12-r0
+      pullPolicy: IfNotPresent
+
+# ==============================
+# Persistence
+# ==============================
+persistence:
+  enabled: true
+  storageClass: "default"
+  size: 8Gi
+  # IMPORTANT: Use new PVCs for a fresh cluster to avoid INCONSISTENT_CLUSTER_ID
+  existingClaim: ""
+
+# ==============================
+# TLS (disabled for now)
+# ==============================
+tls:
+  enabled: false
+
+# ==============================
+# KRaft Mode (Kafka without Zookeeper)
+# ==============================
+kraft:
+  enabled: true
+
+# ==============================
+# Controller (KRaft) Configuration
+# ==============================
+controller:
+  # Start with 1 controller to initialize cluster ID
+  replicaCount: 1
+  image:
+    repository: bitnamilegacy/kafka
+    tag: 4.0.0-debian-12-r10
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 500m
+    limits:
+      memory: 2Gi
+      cpu: 1
+
+# ==============================
+# Zookeeper (disabled for KRaft)
+# ==============================
+zookeeper:
+  enabled: false
+  image:
+    repository: bitnamilegacy/zookeeper
+    tag: 3.8.1-debian-12-r0
+    pullPolicy: IfNotPresent

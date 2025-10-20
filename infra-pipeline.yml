@@ -1,0 +1,134 @@
+# Starter pipeline
+# Start with a minimal pipeline that you can customize to build and deploy your code.
+# Add steps that build, run tests, deploy, and more:
+# https://aka.ms/yaml
+ 
+trigger:
+- master
+ 
+pool:
+  vmImage: 'ubuntu-latest'
+ 
+steps: 
+# Install Helm + Deploy Monitoring Stack
+      
+- task: AzureCLI@2
+  displayName: 'Get AKS Credentials'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      az aks get-credentials --resource-group aks-public-rg --name aks-public-cluster --overwrite-existing
+
+- task: AzureCLI@2
+  displayName: 'Install Helm'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+- task: AzureCLI@2
+  displayName: 'Add Helm Repositories'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+      helm repo add bitnami https://charts.bitnami.com/bitnami
+      helm repo update
+
+- task: AzureCLI@2
+  displayName: 'Create monitoring Namespace'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+
+- task: AzureCLI@2
+  displayName: 'Deploy Prometheus Stack'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      helm upgrade --install monitoring2-release prometheus-community/kube-prometheus-stack \
+        --namespace monitoring \
+        -f values.yaml
+
+# Apply Prometheus LoadBalancer Service if needed
+- task: AzureCLI@2
+  displayName: 'Apply Prometheus LoadBalancer Service'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl apply -f prometheus-LoadBalancer-service.yaml -n monitoring
+
+# ------------------------------
+# Deploy Grafana
+# ------------------------------
+- task: AzureCLI@2
+  displayName: 'Deploy Grafana'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      helm upgrade --install grafana bitnami/grafana \
+        --namespace monitoring \
+        -f values.yaml
+
+# Apply Grafana LoadBalancer Service if needed
+- task: AzureCLI@2
+  displayName: 'Apply Grafana LoadBalancer Service'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl apply -f grafana-server-ext-service.yaml -n monitoring
+
+- task: AzureCLI@2
+  displayName: 'Install AlertManager'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      helm upgrade prometheus prometheus-community/prometheus -f prometheus.yaml -n monitoring
+      kubectl apply -f alertmanager-lb-service.yaml -n monitoring
+
+- task: AzureCLI@2
+  displayName: 'Replace AlertManager ConfigMap'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl get cm prometheus-alertmanager -n monitoring -o yaml > current-prometheus-alertmanager.yaml
+      kubectl delete configmap prometheus-alertmanager -n monitoring
+
+- task: AzureCLI@2
+  displayName: 'Apply AlertManager Mail Config'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl apply -f mail-prometheus-alertmanager.yaml -n monitoring
+
+- task: AzureCLI@2
+  displayName: 'Restart Prometheus-AlertManager StatefulSet'
+  inputs:
+    azureSubscription: 'aks-mic'
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      kubectl rollout restart statefulset prometheus-alertmanager -n monitoring

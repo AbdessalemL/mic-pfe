@@ -1,0 +1,45 @@
+apiVersion: v1
+data:
+  alertmanager.yml: |
+    global:
+      resolve_timeout: 1m
+      # slack_api_url: ''
+
+    receivers:
+    - name: 'gmail-notifications'
+      email_configs:
+      - to: abdessalemlasswed58@gmail.com
+        from: abdessalemlasswed58@gmail.com  # Update your from mail id here
+        smarthost: smtp.gmail.com:587
+        auth_username: abdessalemlasswed58@gmail.com  # Update your from mail id here
+        auth_identity: abdessalemlasswed58@gmail.com  # Update your from mail id here
+        auth_password: ifbewgqlwuqhkdcp  # Update your app-password here
+        send_resolved: true
+        headers:
+          subject: "Prometheus - Alert"
+        text: "{{ range .Alerts }} Hi, \n{{ .Annotations.summary }}  \n {{ .Annotations.description }} {{end}}"
+        # slack_configs:
+        #  - channel: '@you'
+        #    send_resolved: true
+
+    route:
+      group_wait: 10s
+      group_interval: 2m
+      receiver: 'gmail-notifications'
+      repeat_interval: 2m
+kind: ConfigMap
+metadata:
+  annotations:
+    meta.helm.sh/release-name: prometheus
+    meta.helm.sh/release-namespace: monitoring
+  creationTimestamp: "2025-04-21T11:49:59Z"
+  labels:
+    app.kubernetes.io/instance: prometheus
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: alertmanager
+    app.kubernetes.io/version: v0.28.1
+    helm.sh/chart: alertmanager-1.16.1
+  name: prometheus-alertmanager
+  namespace: monitoring
+  resourceVersion: "2347917"
+  uid: 8e7b73a0-1b5a-4f48-b5cd-5bf2991def4a

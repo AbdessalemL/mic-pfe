@@ -1,0 +1,87 @@
+# Namespace
+namespaceOverride: monitoring
+
+# ------------------------------
+# Prometheus configuration
+# ------------------------------
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    # Disable cluster-scoped RBAC to avoid conflicts
+    serviceAccount:
+      create: true
+      name: prometheus-sa
+    # Avoid creating cluster roles
+    rbac:
+      create: false
+
+# ------------------------------
+# Alertmanager configuration
+# ------------------------------
+alertmanager:
+  alertmanagerSpec:
+    serviceAccount:
+      create: true
+      name: alertmanager-sa
+    # Avoid creating cluster roles
+    rbac:
+      create: false
+    config:
+      global: {}
+      route:
+        receiver: default-receiver
+        group_wait: 10s
+        group_interval: 5m
+        repeat_interval: 3h
+      receivers:
+        - name: default-receiver
+      templates:
+        - /etc/alertmanager/*.tmpl
+
+# ------------------------------
+# kube-state-metrics (cluster-scoped)
+# ------------------------------
+kubeStateMetrics:
+  rbac:
+    create: false    # disable creating ClusterRole/ClusterRoleBinding
+  serviceAccount:
+    create: true
+    name: kube-state-metrics-sa
+
+# ------------------------------
+# Node-exporter (cluster-scoped)
+# ------------------------------
+nodeExporter:
+  rbac:
+    create: false
+  serviceAccount:
+    create: true
+    name: node-exporter-sa
+
+# ------------------------------
+# Grafana configuration
+# ------------------------------
+grafana:
+  enabled: true
+  adminUser: admin
+  adminPassword: yourStrongPassword
+  service:
+    type: ClusterIP
+    port: 3000
+  ingress:
+    enabled: false
+  persistence:
+    enabled: true
+    size: 10Gi
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+    datasources:
+      enabled: true
+      label: grafana_datasource
+  rbac:
+    create: true
+  serviceAccount:
+    create: true
+    name: grafana-sa
